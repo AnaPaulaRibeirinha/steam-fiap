@@ -1,0 +1,40 @@
+@baseUrl = http://localhost:5000
+
+### Health
+GET {{baseUrl}}/
+
+### List games
+GET {{baseUrl}}/api/games/
+
+### Create game
+POST {{baseUrl}}/api/games/
+Content-Type: application/json
+
+{
+  "title": "FIAP Adventures",
+  "description": "A cooperative adventure game.",
+  "price": 89.90,
+  "category": "Adventure",
+  "releaseDate": "2026-01-01T00:00:00-03:00"
+}
+
+### List users
+GET {{baseUrl}}/api/users/
+
+### Create user
+POST {{baseUrl}}/api/users/
+Content-Type: application/json
+
+{
+  "name": "Player One",
+  "email": "player@example.com"
+}
+
+### Purchase a game (replace IDs)
+POST {{baseUrl}}/api/purchases/
+Content-Type: application/json
+
+{
+  "userId": "00000000-0000-0000-0000-000000000000",
+  "gameId": "00000000-0000-0000-0000-000000000000"
+}
