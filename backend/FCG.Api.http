@@ -3,11 +3,83 @@
 ### Health
 GET {{baseUrl}}/
 
-### List games
-GET {{baseUrl}}/api/games/
+### Cadastrar usuário (público, nasce com perfil "User")
+POST {{baseUrl}}/api/users
+Content-Type: application/json
 
-### Create game
-POST {{baseUrl}}/api/games/
+{
+  "name": "Player One",
+  "email": "player@fiap.com.br",
+  "password": "Senha@123"
+}
+
+### Login (copie o accessToken da resposta para a variável @token abaixo)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@fcg.com",
+  "password": "Admin@123"
+}
+
+@token = cole-o-token-aqui
+
+### Dados do usuário autenticado
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{token}}
+
+### Listar usuários (somente Administrator)
+GET {{baseUrl}}/api/users
+Authorization: Bearer {{token}}
+
+### Buscar usuário (o próprio ou Administrator)
+GET {{baseUrl}}/api/users/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{token}}
+
+### Atualizar usuário (o próprio ou Administrator)
+PUT {{baseUrl}}/api/users/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Player Atualizado",
+  "email": "player@fiap.com.br"
+}
+
+### Trocar a própria senha
+PUT {{baseUrl}}/api/users/me/password
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "currentPassword": "Senha@123",
+  "newPassword": "NovaSenha@456"
+}
+
+### Alterar perfil (somente Administrator)
+PATCH {{baseUrl}}/api/users/00000000-0000-0000-0000-000000000000/role
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "role": "Administrator"
+}
+
+### Desativar usuário (somente Administrator)
+PATCH {{baseUrl}}/api/users/00000000-0000-0000-0000-000000000000/deactivate
+Authorization: Bearer {{token}}
+
+### Reativar usuário (somente Administrator)
+PATCH {{baseUrl}}/api/users/00000000-0000-0000-0000-000000000000/activate
+Authorization: Bearer {{token}}
+
+### Listar jogos (autenticado)
+GET {{baseUrl}}/api/games
+Authorization: Bearer {{token}}
+
+### Cadastrar jogo (somente Administrator)
+POST {{baseUrl}}/api/games
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -18,20 +90,9 @@ Content-Type: application/json
   "releaseDate": "2026-01-01T00:00:00-03:00"
 }
 
-### List users
-GET {{baseUrl}}/api/users/
-
-### Create user
-POST {{baseUrl}}/api/users/
-Content-Type: application/json
-
-{
-  "name": "Player One",
-  "email": "player@example.com"
-}
-
-### Purchase a game (replace IDs)
-POST {{baseUrl}}/api/purchases/
+### Comprar jogo (o próprio usuário ou Administrator; troque os ids)
+POST {{baseUrl}}/api/purchases
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
