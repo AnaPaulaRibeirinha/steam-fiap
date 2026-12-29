@@ -3,9 +3,35 @@ using FCG.Domain;
 
 namespace FCG.Infrastructure;
 
-public sealed class PurchaseService(InMemoryStore store) : IPurchaseService
+public sealed class PurchaseService(InMemoryStore store, IUserRepository userRepository) : IPurchaseService
 {
-    public Task<PurchaseResponse> CreateAsync(CreatePurchaseRequest request, CancellationToken cancellationToken)
-    { if (!store.Users.ContainsKey(request.UserId)) throw new KeyNotFoundException("User not found."); if (!store.Games.TryGetValue(request.GameId, out var game)) throw new KeyNotFoundException("Game not found."); if (store.Purchases.Values.Any(p => p.UserId == request.UserId && p.GameId == request.GameId)) throw new InvalidOperationException("The user already owns this game."); var purchase = new Purchase { UserId = request.UserId, GameId = request.GameId, Amount = game.Price }; store.Purchases[purchase.Id] = purchase; return Task.FromResult(new PurchaseResponse(purchase.Id, purchase.UserId, purchase.GameId, purchase.Amount, purchase.PurchasedAt)); }
-    public Task<IReadOnlyList<PurchaseResponse>> GetByUserAsync(Guid userId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<PurchaseResponse>>(store.Purchases.Values.Where(p => p.UserId == userId).Select(p => new PurchaseResponse(p.Id, p.UserId, p.GameId, p.Amount, p.PurchasedAt)).ToList());
+    public async Task<PurchaseResponse> CreateAsync(CreatePurchaseRequest request, CancellationToken cancellationToken)
+    {
+        if (!await userRepository.ExistsAsync(request.UserId, cancellationToken))
+            throw new NotFoundException("Usuário não encontrado.");
+
+        if (!store.Games.TryGetValue(request.GameId, out var game))
+            throw new NotFoundException("Jogo não encontrado.");
+
+        if (store.Purchases.Values.Any(p => p.UserId == request.UserId && p.GameId == request.GameId))
+            throw new ConflictException("O usuário já possui este jogo.");
+
+        var purchase = new Purchase { UserId = request.UserId, GameId = request.GameId, Amount = game.Price };
+        store.Purchases[purchase.Id] = purchase;
+
+        return ToResponse(purchase);
+    }
+
+    public Task<IReadOnlyList<PurchaseResponse>> GetByUserAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<PurchaseResponse> purchases = store.Purchases.Values
+            .Where(p => p.UserId == userId)
+            .Select(ToResponse)
+            .ToList();
+
+        return Task.FromResult(purchases);
+    }
+
+    private static PurchaseResponse ToResponse(Purchase purchase) =>
+        new(purchase.Id, purchase.UserId, purchase.GameId, purchase.Amount, purchase.PurchasedAt);
 }
