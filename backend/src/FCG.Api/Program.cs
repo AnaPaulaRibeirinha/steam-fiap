@@ -41,6 +41,9 @@ try
     if (app.Configuration.GetValue("Database:ApplyMigrationsOnStartup", false))
         await app.Services.InitializeDatabaseAsync();
 
+    if (app.Configuration.GetValue("Database:EnsureCatalogIndexes", true))
+        await app.Services.EnsureCatalogIndexesAsync();
+
     // Pipeline HTTP: a ordem importa. Cada middleware envolve os que vêm depois dele.
     app.UseMiddleware<CorrelationIdMiddleware>();   // 1. Correlation ID em todos os logs da requisição
     app.UseRequestLogging();                        // 2. Um log por requisição, com o status final da resposta

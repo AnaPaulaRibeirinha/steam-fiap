@@ -1,3 +1,4 @@
+using MongoDB.Driver;
 using FCG.Application;
 using FCG.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -24,10 +25,16 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<ITokenService, JwtTokenService>();
 
-        // jogos e compras ainda em memória (migrar nas proximas tasks!!).
-        services.AddSingleton<InMemoryStore>();
-        services.AddScoped<IGameService, GameService>();
-        services.AddScoped<IPurchaseService, PurchaseService>();
+        var catalog = new MongoUrl(configuration.GetConnectionString("MongoDb")
+            ?? throw new InvalidOperationException("Configure ConnectionStrings__MongoDb."));
+        if (string.IsNullOrWhiteSpace(catalog.DatabaseName))
+            throw new InvalidOperationException("Informe o banco na URI do MongoDB.");
+
+        services.AddSingleton<IMongoClient>(_ => new MongoClient(catalog));
+        services.AddSingleton(provider => provider.GetRequiredService<IMongoClient>()
+            .GetDatabase(catalog.DatabaseName).GetCollection<GameDocument>("games"));
+        services.AddScoped<IGameRepository, MongoGameRepository>();
+        services.AddScoped<IPurchaseRepository, PurchaseRepository>();
 
         return services;
     }

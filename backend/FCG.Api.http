@@ -107,3 +107,7 @@ Content-Type: application/json
 ### Histórico pessoal
 GET {{baseUrl}}/api/v1/purchases/me
 Authorization: Bearer {{token}}
+
+### Desativar jogo (somente Administrator, substitua o ID)
+DELETE {{baseUrl}}/api/v1/games/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{token}}

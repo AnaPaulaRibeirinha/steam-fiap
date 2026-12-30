@@ -9,6 +9,8 @@ public static class DependencyInjection
     {
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IGameService, GameService>();
+        services.AddScoped<IPurchaseService, PurchaseService>();
 
         return services;
     }

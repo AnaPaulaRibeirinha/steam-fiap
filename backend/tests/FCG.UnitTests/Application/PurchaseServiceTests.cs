@@ -1,6 +1,5 @@
 using FCG.Application;
 using FCG.Domain;
-using FCG.Infrastructure;
 using NSubstitute;
 
 namespace FCG.UnitTests.Application;
@@ -8,43 +7,59 @@ namespace FCG.UnitTests.Application;
 public sealed class PurchaseServiceTests
 {
     private readonly IUserRepository _users = Substitute.For<IUserRepository>();
+    private readonly IGameRepository _games = Substitute.For<IGameRepository>();
+    private readonly IPurchaseRepository _purchases = Substitute.For<IPurchaseRepository>();
+    private readonly CreatePurchaseRequest _request = new() { UserId = Guid.NewGuid(), GameId = Guid.NewGuid() };
+    private readonly PurchaseService _service;
 
-    [Fact]
-    public async Task CreateAsync_DeveUsarOPrecoAtualDoJogo()
+    public PurchaseServiceTests()
     {
-        var store = new InMemoryStore();
-        var userId = Guid.NewGuid();
-        _users.ExistsAsync(userId, Arg.Any<CancellationToken>()).Returns(true);
-        var game = new Game { Title = "Game", Description = "Description", Price = 49.90m, Category = GameCategory.Action, ReleaseDate = DateTimeOffset.UtcNow };
-        store.Games[game.Id] = game;
+        _service = new PurchaseService(_games, _purchases, _users);
+        _users.ExistsAsync(_request.UserId, default).Returns(true);
+        SetupGame(true, 49.90m);
+    }
 
-        var purchase = await new PurchaseService(store, _users).CreateAsync(new CreatePurchaseRequest { UserId = userId, GameId = game.Id }, CancellationToken.None);
+    private void SetupGame(bool active, decimal price) =>
+        _games.GetByIdAsync(_request.GameId, default).Returns(new Game
+        {
+            Id = _request.GameId, Title = "Jogo", Slug = "jogo", Description = "Teste",
+            IsActive = active, Price = price
+        });
 
-        Assert.Equal(game.Price, purchase.Amount);
-        Assert.Equal(userId, purchase.UserId);
-        Assert.Equal(game.Id, purchase.GameId);
+    [Theory]
+    [InlineData(49.90)]
+    [InlineData(0)]
+    public async Task CreateAsync_DeveUsarOPrecoAtualDoJogo(decimal price)
+    {
+        SetupGame(true, price);
+        _purchases.TryInsertAsync(Arg.Any<Purchase>(), default).Returns(true);
+        var purchase = await _service.CreateAsync(_request, default);
+
+        Assert.Equal(price, purchase.OriginalPrice);
+        Assert.Equal(price, purchase.Amount);
+        Assert.Equal(_request.UserId, purchase.UserId);
+        Assert.Equal(_request.GameId, purchase.GameId);
     }
 
     [Fact]
     public async Task CreateAsync_DeveLancarConflict_QuandoUsuarioJaPossuiOJogo()
     {
-        var store = new InMemoryStore();
-        var userId = Guid.NewGuid();
-        _users.ExistsAsync(userId, Arg.Any<CancellationToken>()).Returns(true);
-        var game = new Game { Title = "Game", Description = "Description", Price = 10m, Category = GameCategory.Action, ReleaseDate = DateTimeOffset.UtcNow };
-        store.Games[game.Id] = game;
-        var service = new PurchaseService(store, _users);
-        var request = new CreatePurchaseRequest { UserId = userId, GameId = game.Id };
-        await service.CreateAsync(request, CancellationToken.None);
-
-        await Assert.ThrowsAsync<ConflictException>(() => service.CreateAsync(request, CancellationToken.None));
+        _purchases.TryInsertAsync(Arg.Any<Purchase>(), default).Returns(false);
+        await Assert.ThrowsAsync<ConflictException>(() => _service.CreateAsync(_request, default));
     }
 
     [Fact]
     public async Task CreateAsync_DeveLancarNotFound_QuandoUsuarioNaoExiste()
     {
-        var service = new PurchaseService(new InMemoryStore(), _users);
+        _users.ExistsAsync(_request.UserId, default).Returns(false);
+        await Assert.ThrowsAsync<NotFoundException>(() => _service.CreateAsync(_request, default));
+    }
 
-        await Assert.ThrowsAsync<NotFoundException>(() => service.CreateAsync(new CreatePurchaseRequest { UserId = Guid.NewGuid(), GameId = Guid.NewGuid() }, CancellationToken.None));
+    [Fact]
+    public async Task CreateAsync_DeveRejeitarJogoIndisponivel()
+    {
+        SetupGame(false, 10);
+        await Assert.ThrowsAsync<ConflictException>(() => _service.CreateAsync(_request, default));
+        await _purchases.DidNotReceive().TryInsertAsync(Arg.Any<Purchase>(), Arg.Any<CancellationToken>());
     }
 }
