@@ -14,7 +14,7 @@ public sealed class AuthApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task ListarUsuarios_DeveRetornar401_SemToken()
     {
-        var response = await _client.GetAsync("/api/users");
+        var response = await _client.GetAsync("/api/v1/users");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -22,7 +22,7 @@ public sealed class AuthApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Me_DeveRetornar401_ComTokenInvalido()
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/me");
         request.Headers.Authorization = new("Bearer", "token-invalido");
 
         var response = await _client.SendAsync(request);
@@ -33,7 +33,7 @@ public sealed class AuthApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Login_DeveRetornar400_QuandoCamposObrigatoriosAusentes()
     {
-        var response = await _client.PostAsJsonAsync("/api/auth/login", new { email = "", password = "" });
+        var response = await _client.PostAsJsonAsync("/api/v1/auth/login", new { email = "", password = "" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -41,7 +41,7 @@ public sealed class AuthApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Cadastro_DeveRetornar400_QuandoEmailInvalido()
     {
-        var response = await _client.PostAsJsonAsync("/api/users", new { name = "Player", email = "invalido", password = "Senha@123" });
+        var response = await _client.PostAsJsonAsync("/api/v1/auth/register", new { name = "Player", email = "invalido", password = "Senha@123" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -49,7 +49,7 @@ public sealed class AuthApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Resposta_DeveConterCorrelationId()
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/users");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/users");
         request.Headers.Add("X-Correlation-Id", "teste-123");
 
         var response = await _client.SendAsync(request);
@@ -60,7 +60,7 @@ public sealed class AuthApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Resposta_DeveGerarNovoCorrelationId_QuandoValorRecebidoForInvalido()
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/users");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/users");
         request.Headers.TryAddWithoutValidation("X-Correlation-Id", new string('a', 200));
 
         var response = await _client.SendAsync(request);

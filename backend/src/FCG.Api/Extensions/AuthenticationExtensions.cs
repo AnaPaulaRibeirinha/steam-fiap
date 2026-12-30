@@ -1,5 +1,6 @@
 using System.Text;
 using FCG.Application;
+using FCG.Domain;
 using FCG.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -24,6 +25,23 @@ public static class AuthenticationExtensions
             {
                 // Mantém os nomes originais das claims (sub, name, role...).
                 options.MapInboundClaims = false;
+                options.Events = new JwtBearerEvents
+                {
+                    OnTokenValidated = async context =>
+                    {
+                        var principal = context.Principal!;
+                        if (!Guid.TryParse(principal.FindFirst(JwtClaimNames.UserId)?.Value, out var id))
+                        {
+                            context.Fail("Identidade inválida.");
+                            return;
+                        }
+
+                        var repository = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
+                        var user = await repository.GetByIdAsync(id, context.HttpContext.RequestAborted);
+                        if (user is not { IsActive: true } || !principal.IsInRole(user.Role.ToString()))
+                            context.Fail("Sessão inválida.");
+                    }
+                };
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuer = true,
@@ -39,7 +57,8 @@ public static class AuthenticationExtensions
                 };
             });
 
-        services.AddAuthorization();
+        services.AddAuthorization(options => options.AddPolicy(Roles.AdminOnly,
+            policy => policy.RequireRole(Roles.Administrator)));
 
         return services;
     }

@@ -4,7 +4,7 @@
 GET {{baseUrl}}/
 
 ### Cadastrar usuário (público, nasce com perfil "User")
-POST {{baseUrl}}/api/users
+POST {{baseUrl}}/api/v1/auth/register
 Content-Type: application/json
 
 {
@@ -14,30 +14,30 @@ Content-Type: application/json
 }
 
 ### Login (copie o accessToken da resposta para a variável @token abaixo)
-POST {{baseUrl}}/api/auth/login
+POST {{baseUrl}}/api/v1/auth/login
 Content-Type: application/json
 
 {
-  "email": "admin@fcg.com",
-  "password": "Admin@123"
+  "email": "player@fiap.com.br",
+  "password": "Senha@123"
 }
 
 @token = cole-o-token-aqui
 
 ### Dados do usuário autenticado
-GET {{baseUrl}}/api/auth/me
+GET {{baseUrl}}/api/v1/auth/me
 Authorization: Bearer {{token}}
 
 ### Listar usuários (somente Administrator)
-GET {{baseUrl}}/api/users
+GET {{baseUrl}}/api/v1/users
 Authorization: Bearer {{token}}
 
 ### Buscar usuário (o próprio ou Administrator)
-GET {{baseUrl}}/api/users/00000000-0000-0000-0000-000000000000
+GET {{baseUrl}}/api/v1/users/00000000-0000-0000-0000-000000000000
 Authorization: Bearer {{token}}
 
-### Atualizar usuário (o próprio ou Administrator)
-PUT {{baseUrl}}/api/users/00000000-0000-0000-0000-000000000000
+### Atualizar o próprio perfil
+PUT {{baseUrl}}/api/v1/users/me
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
@@ -47,7 +47,7 @@ Content-Type: application/json
 }
 
 ### Trocar a própria senha
-PUT {{baseUrl}}/api/users/me/password
+PUT {{baseUrl}}/api/v1/users/me/password
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
@@ -57,7 +57,7 @@ Content-Type: application/json
 }
 
 ### Alterar perfil (somente Administrator)
-PATCH {{baseUrl}}/api/users/00000000-0000-0000-0000-000000000000/role
+PATCH {{baseUrl}}/api/v1/users/00000000-0000-0000-0000-000000000000/role
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
@@ -66,19 +66,24 @@ Content-Type: application/json
 }
 
 ### Desativar usuário (somente Administrator)
-PATCH {{baseUrl}}/api/users/00000000-0000-0000-0000-000000000000/deactivate
+PATCH {{baseUrl}}/api/v1/users/00000000-0000-0000-0000-000000000000/status
 Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "isActive": false }
 
 ### Reativar usuário (somente Administrator)
-PATCH {{baseUrl}}/api/users/00000000-0000-0000-0000-000000000000/activate
+PATCH {{baseUrl}}/api/v1/users/00000000-0000-0000-0000-000000000000/status
 Authorization: Bearer {{token}}
+Content-Type: application/json
 
-### Listar jogos (autenticado)
-GET {{baseUrl}}/api/games
-Authorization: Bearer {{token}}
+{ "isActive": true }
+
+### Listar jogos (público)
+GET {{baseUrl}}/api/v1/games
 
 ### Cadastrar jogo (somente Administrator)
-POST {{baseUrl}}/api/games
+POST {{baseUrl}}/api/v1/games
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
@@ -90,12 +95,15 @@ Content-Type: application/json
   "releaseDate": "2026-01-01T00:00:00-03:00"
 }
 
-### Comprar jogo (o próprio usuário ou Administrator; troque os ids)
-POST {{baseUrl}}/api/purchases
+### Comprar jogo (troque o id do jogo)
+POST {{baseUrl}}/api/v1/purchases
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "userId": "00000000-0000-0000-0000-000000000000",
   "gameId": "00000000-0000-0000-0000-000000000000"
 }
+
+### Histórico pessoal
+GET {{baseUrl}}/api/v1/purchases/me
+Authorization: Bearer {{token}}

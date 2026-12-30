@@ -17,9 +17,16 @@ try
         .ReadFrom.Services(services)
         .Enrich.FromLogContext());
 
-    builder.Services
-        .AddControllers()
-        .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    builder.Services.ConfigureHttpJsonOptions(options =>
+        options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+
+    var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+    builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
+        .WithOrigins(origins)
+        .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")
+        .WithHeaders("Authorization", "Content-Type", CorrelationIdMiddleware.HeaderName)
+        .WithExposedHeaders(CorrelationIdMiddleware.HeaderName)));
 
     builder.Services.AddProblemDetails();
     builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -46,11 +53,12 @@ try
         app.UseSwaggerUI();
     }
 
+    app.UseCors();
     app.UseAuthentication();
     app.UseAuthorization();
 
     app.MapGet("/", () => Results.Ok(new { name = "FCG API", version = "1.0" })).ExcludeFromDescription();
-    app.MapControllers();
+    app.MapApiEndpoints();
 
     app.Run();
 }

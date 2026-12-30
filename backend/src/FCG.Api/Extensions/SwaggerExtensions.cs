@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi.Models;
+using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace FCG.Api;
 
@@ -13,7 +15,7 @@ public static class SwaggerExtensions
             {
                 Title = "FIAP Cloud Games API",
                 Version = "v1",
-                Description = "API de usuários, autenticação e biblioteca de jogos da FIAP Cloud Games (Tech Challenge - Fase 1)."
+                Description = "API de usuários, autenticação e aquisições da FIAP Cloud Games (Tech Challenge - Fase 1)."
             });
 
             // Botão "Authorize" no Swagger para enviar o token JWT.
@@ -24,25 +26,34 @@ public static class SwaggerExtensions
                 Scheme = "bearer",
                 BearerFormat = "JWT",
                 In = ParameterLocation.Header,
-                Description = "Cole aqui o token retornado em POST /api/auth/login."
+                Description = "Cole aqui o token retornado em POST /api/v1/auth/login."
             });
 
-            options.AddSecurityRequirement(new OpenApiSecurityRequirement
-            {
-                {
-                    new OpenApiSecurityScheme
-                    {
-                        Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
-                    },
-                    Array.Empty<string>()
-                }
-            });
+            options.OperationFilter<AuthorizationFilter>();
 
-            // Comentários /// dos controllers e DTOs.
+            // Comentários /// dos DTOs.
             foreach (var xmlFile in Directory.GetFiles(AppContext.BaseDirectory, "FCG.*.xml"))
                 options.IncludeXmlComments(xmlFile);
         });
 
         return services;
+    }
+
+    private sealed class AuthorizationFilter : IOperationFilter
+    {
+        public void Apply(OpenApiOperation operation, OperationFilterContext context)
+        {
+            var metadata = context.ApiDescription.ActionDescriptor.EndpointMetadata;
+            if (!metadata.OfType<IAuthorizeData>().Any() || metadata.OfType<IAllowAnonymous>().Any())
+                return;
+
+            operation.Security.Add(new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecurityScheme
+                {
+                    Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+                }] = Array.Empty<string>()
+            });
+        }
     }
 }

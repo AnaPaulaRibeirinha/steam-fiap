@@ -1,6 +1,6 @@
 # FCG Backend
 
-API da FIAP Cloud Games em .NET 8, com Clean Architecture, DDD e Controllers (MVC).
+API da FIAP Cloud Games em .NET 8, com Clean Architecture, DDD e Minimal API.
 
 ## Camadas
 
@@ -9,7 +9,7 @@ API da FIAP Cloud Games em .NET 8, com Clean Architecture, DDD e Controllers (MV
 | `FCG.Domain` | Entidades/agregados, Value Objects, regras de negócio (`DomainException`) e contratos de repositório. | nada |
 | `FCG.Application` | Casos de uso (serviços), DTOs de entrada/saída e interfaces de serviços técnicos (`IPasswordHasher`, `ITokenService`). | Domain |
 | `FCG.Infrastructure` | EF Core + PostgreSQL, repositórios, Unit of Work, hash de senha, geração de JWT e seed. | Application, Domain |
-| `FCG.Api` | Controllers, autenticação JWT, Swagger, middlewares (Correlation ID), tratamento global de erros e logs (Serilog). | Application, Infrastructure |
+| `FCG.Api` | Minimal API, autenticação JWT, Swagger, middlewares (Correlation ID), tratamento global de erros e logs (Serilog). | Application, Infrastructure |
 
 ### Onde fica cada coisa
 
@@ -31,7 +31,7 @@ src/
 │   ├── Security/        PasswordHasher (PBKDF2) e JwtTokenService
 │   └── DependencyInjection.cs
 └── FCG.Api/
-    ├── Controllers/     Auth, Users, Games, Purchases
+    ├── Endpoints/     Auth, Users, Games, Purchases
     ├── Authorization/   Nomes dos perfis para [Authorize(Roles = ...)]
     ├── ExceptionHandling/ GlobalExceptionHandler (ProblemDetails + log)
     ├── Middlewares/     CorrelationIdMiddleware
@@ -41,63 +41,53 @@ src/
 
 ### Padrões para seguir nas próximas tasks
 
-- **Controller enxuto**: recebe o DTO, chama o serviço da Application e devolve o status HTTP. Sem regra de negócio.
+- **Endpoint enxuto**: recebe o DTO, chama o serviço da Application e devolve o status HTTP. Sem regra de negócio.
 - **Regra de negócio no domínio**: entidades com `private set`, factory (`User.Create`) e métodos de comportamento (`Deactivate`, `ChangeRole`). Dados com regra própria viram Value Object (`Name`, `Email`, `Password`). Violação de regra lança `DomainException`.
-- **Validação em duas camadas**: Data Annotations nos DTOs (formato) e Value Objects/entidades no domínio (regra).
+- **Validação em duas camadas**: Data Annotations via ValidateBody<T> nos DTOs (formato) e Value Objects/entidades no domínio (regra).
 - **Erros**: lance `DomainException` (400), `NotFoundException` (404), `ConflictException` (409) ou `AuthenticationFailedException` (401). O `GlobalExceptionHandler` converte em `ProblemDetails` e registra o log.
 - **Persistência**: interface do repositório no Domain, `IUnitOfWork` na Application, implementações na Infrastructure, mapeamento com `IEntityTypeConfiguration<T>` (Fluent API).
 - **Injeção de dependência**: cada camada registra seus serviços em `DependencyInjection.cs` (`AddApplication()`, `AddInfrastructure()`).
-- **Autorização**: `[Authorize]` exige token; `[Authorize(Roles = Roles.Administrator)]` restringe ao administrador; `User.CanAccessUser(id)` libera o próprio dono do recurso ou o admin.
+- **Autorização**: `RequireAuthorization()` exige token; `RequireAuthorization(Roles.AdminOnly)` restringe ao administrador; `User.CanAccessUser(id)` libera o próprio dono do recurso ou o admin.
 - **Logs estruturados**: use `ILogger<T>` com placeholders (`"Usuário {UserId} criado"`), nunca concatenação. Todo log da requisição leva o `CorrelationId`.
 
-> Jogos e Compras foram convertidos para Controllers, mas ainda usam o `InMemoryStore`. A migração deles para o domínio rico + EF Core fica para as tasks de Jogos e Biblioteca.
+> Jogos e compras usam InMemoryStore e são perdidos ao reiniciar. A proteção contra duplicidade concorrente depende da persistência definitiva. Consulte as [decisões de arquitetura](../docs/architecture/decisions/).
 
-## Autenticação e perfis
+## Contratos HTTP
 
-- `POST /api/users` (público): cadastro com nome, e-mail e senha. Todo novo usuário nasce com o perfil `User`.
-- `POST /api/auth/login`: devolve o token JWT (`accessToken`). No Swagger, clique em **Authorize** e cole o token.
-- Perfis: `User` (acessa a plataforma e a biblioteca) e `Administrator` (cadastra jogos e administra usuários).
-- Senha segura: mínimo de 8 caracteres, com letras, números e caracteres especiais. A senha é guardada só como hash (PBKDF2).
-- A plataforma sempre mantém pelo menos um administrador ativo: o último admin não pode ser desativado nem rebaixado.
-- O primeiro administrador é criado na inicialização a partir da seção `AdminSeed` (em desenvolvimento: `admin@fcg.com` / `Admin@123`).
+As rotas antigas sem versão foram removidas. Use o prefixo `/api/v1` e os exemplos de [FCG.Api.http](FCG.Api.http).
+
+| Acesso | Rotas relativas ao prefixo |
+| --- | --- |
+| Público | POST /auth/register, POST /auth/login, GET /games, GET /games/{id} |
+| Conta ativa | GET /auth/me, PUT /users/me, PUT /users/me/password |
+| Conta ativa | POST /purchases com apenas `gameId`, GET /purchases/me |
+| Titular ou administrador | GET /users/{id} |
+| Administrator | GET /users, PUT /users/{id}, PATCH /users/{id}/role |
+| Administrator | PATCH /users/{id}/status com `{"isActive":false}` ou `true` no campo isActive |
+| Administrator | POST /games, GET /purchases/user/{userId} |
+
+O cadastro público atribui User. O login devolve accessToken para uso no botão Authorize do Swagger. A API consulta a conta ao validar o JWT e recusa perfis divergentes ou contas inativas.
 
 ## Executar
 
-1. Na raiz do repositório, copie `.env.example` para `.env` e suba o PostgreSQL:
+Use um SDK que reconheça FCG.slnx (por exemplo, SDK 10) e instale o runtime ASP.NET Core 8. Confira com `dotnet --list-runtimes`.
 
-   ```powershell
-   docker compose up -d
-   ```
+1. Na raiz do monorepo, copie .env.example para .env, escolha uma senha local para POSTGRES_PASSWORD e execute `docker compose up -d postgres`.
+2. Configure as variáveis abaixo no processo da API. O Compose lê o .env para o contêiner. O processo iniciado pelo Rider ou dotnet run precisa receber as variáveis separadamente.
+3. Em backend, execute `dotnet restore FCG.slnx` e `dotnet run --project src/FCG.Api`. Em desenvolvimento a API aplica as migrations existentes ao iniciar.
+4. Abra [Swagger](http://localhost:5013/swagger). Para testar as operações administrativas, faça login com uma conta Administrator.
 
-2. Instale a ferramenta do EF Core (uma vez só):
-
-   ```powershell
-   dotnet tool install --global dotnet-ef --version 8.*
-   ```
-
-3. Na pasta `backend`, crie uma migration sempre que o modelo mudar (a `InitialCreate` já está no projeto). Exemplo:
-
-   ```powershell
-   dotnet ef migrations add NomeDaMudanca --project src/FCG.Infrastructure --startup-project src/FCG.Api --output-dir Persistence/Migrations
-   ```
-
-4. Rode a API. Em desenvolvimento, as migrations são aplicadas e o admin inicial é criado automaticamente (`Database:ApplyMigrationsOnStartup`):
-
-   ```powershell
-   dotnet run --project src/FCG.Api/FCG.Api.csproj
-   ```
-
-O Swagger fica em <http://localhost:5013/swagger>. Use o arquivo [FCG.Api.http](./FCG.Api.http) para testar os endpoints.
-
-### Configuração
-
-| Chave | Descrição |
+| Variável | Uso |
 | --- | --- |
-| `ConnectionStrings:DefaultConnection` | Conexão com o PostgreSQL (em desenvolvimento, bate com o `docker-compose`). |
-| `Jwt:Key` | Chave de assinatura do token, com 32+ caracteres. A de desenvolvimento está no `appsettings.Development.json`; em produção, use variável de ambiente (`Jwt__Key`) ou user-secrets. |
-| `Jwt:Issuer`, `Jwt:Audience`, `Jwt:ExpirationMinutes` | Validação e validade do token. |
-| `AdminSeed:Name`, `AdminSeed:Email`, `AdminSeed:Password` | Primeiro administrador. |
-| `Database:ApplyMigrationsOnStartup` | Aplica migrations e seed ao iniciar (ligado só em desenvolvimento). |
+| `ConnectionStrings__DefaultConnection` | Obrigatória. Modelo para os padrões do Compose — `Host=localhost;Port=5432;Database=fcg;Username=fcg;Password=<senha local>` |
+| `Jwt__Key` | Obrigatória. Gere uma chave aleatória por ambiente com `openssl rand -hex 32`. |
+| `AdminSeed__Name`, `AdminSeed__Email`, `AdminSeed__Password` | Opcionais. Criam o primeiro administrador quando o inicializador roda e ainda não existe administrador. Remova após o primeiro uso. |
+| `Database__ApplyMigrationsOnStartup` | Habilita migrations e seed. Ativo por padrão apenas em desenvolvimento. |
+| `Cors__AllowedOrigins__0` | Origem permitida. Em desenvolvimento o padrão é http://localhost:5173. |
+
+Não reutilize segredos que já estiveram no Git. Em bancos existentes, altere também a senha do administrador e a senha do PostgreSQL no próprio banco. Alterar o seed ou o .env não atualiza contas existentes.
+
+Para criar uma migration após mudar o modelo, use dotnet-ef 8 e execute `dotnet ef migrations add NomeDaMudanca --project src/FCG.Infrastructure --startup-project src/FCG.Api --output-dir Persistence/Migrations`.
 
 ## Testes
 
@@ -106,4 +96,4 @@ dotnet test FCG.slnx
 ```
 
 - `FCG.UnitTests`: regras do domínio (`Name`, `Email`, `Password`, `User`), casos de uso (`UserService`, `AuthService`) com NSubstitute, hash de senha e JWT. As regras de senha segura foram desenvolvidas com TDD.
-- `FCG.IntegrationTests`: pipeline HTTP real com `WebApplicationFactory` (401 sem token, 400 em dados inválidos, Correlation ID). Não precisam de banco.
+- `FCG.IntegrationTests`: pipeline HTTP real com `WebApplicationFactory` (Swagger, CORS, JWT, perfis, validação, compras e Correlation ID). Não precisam de banco.
